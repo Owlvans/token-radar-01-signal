@@ -1,0 +1,56 @@
+/* Signal — Token Launch Radar. One palette: deep ink-blue paper, signal amber, calm slate text. */
+:root{
+  --ink:#0e1a2b; --ink2:#16283f; --paper:#f2ede3; --card:#fffdf7; --line:#d8d0bd;
+  --amber:#d97706; --amber2:#f59e0b; --teal:#0f766e; --red:#b42318; --green:#067647;
+  --mut:#5b6b7f; --txt:#1c2b3a;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--txt);font:14px/1.45 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.num{font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum" 1}
+header{background:var(--ink);color:#f5efe0;padding:18px 22px 14px;border-bottom:4px solid var(--amber)}
+header .kicker{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--amber2);font-weight:700}
+header h1{margin:2px 0 4px;font-size:30px;letter-spacing:-.02em;line-height:1.05}
+header h1 span{color:var(--amber2)}
+header p{margin:0;color:#c9d4e2;max-width:980px;font-size:13px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.stat{background:var(--ink2);border:1px solid #2b4562;border-radius:8px;padding:7px 12px;min-width:118px}
+.stat b{display:block;font-size:19px;color:#fff}
+.stat i{font-style:normal;font-size:11px;color:#9fb2c7;text-transform:uppercase;letter-spacing:.06em}
+nav.tabs{display:flex;gap:6px;padding:10px 22px 0;flex-wrap:wrap}
+nav.tabs button,.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 13px;cursor:pointer;font-weight:600;color:var(--txt)}
+nav.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 22px}
+.bar select,.bar input{padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--card);font:inherit}
+.bar .count{color:var(--mut);font-weight:600}
+.wrap{padding:0 22px 26px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:7px 9px;border-bottom:1px solid #ece5d3;text-align:left;vertical-align:top}
+th{background:#e9e1cd;font-size:11px;text-transform:uppercase;letter-spacing:.05em;cursor:pointer;white-space:nowrap;user-select:none}
+th:hover{color:var(--amber)}
+td.r,th.r,td.n,th.n{text-align:right}
+tr.row{cursor:pointer}
+tr.row:hover{background:#fdf3d7}
+.badge{display:inline-block;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:700}
+.b-watch{background:var(--amber);color:#fff}
+.b-early{background:#e7eef5;color:var(--ink)}
+.b-live{background:#d3f8df;color:#027a48}
+.verdict{font-weight:700;color:var(--ink)}
+.pos{color:var(--green);font-weight:700}.neg{color:var(--red);font-weight:700}
+.mut{color:var(--mut)} .small{font-size:12px}
+.detail{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;max-width:1060px}
+.detail h2{margin:0 0 2px;font-size:26px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.cell{background:#f7f2e4;border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+.cell b{display:block;font-size:17px}
+.cell i{font-style:normal;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+table.mini{font-size:13px}
+ol.plan{margin:8px 0;padding-left:20px}
+ol.plan li{margin:0 0 9px}
+.cost{color:var(--ink);font-weight:700;background:#fef0c7;border-radius:5px;padding:0 5px;white-space:nowrap}
+.method{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;max-width:1060px}
+.method h2{margin-top:0}
+code{background:#eef2f6;border-radius:4px;padding:1px 5px;font-size:12.5px}
+.formula{background:var(--ink);color:#fde68a;border-radius:9px;padding:13px 15px;font-size:15px;font-weight:700;overflow:auto;white-space:nowrap}
+footer{padding:0 22px 22px;color:var(--mut);font-size:12px;max-width:1060px}
+a.back{font-weight:700;color:var(--amber);cursor:pointer}
+@media(max-width:760px){header h1{font-size:24px}th,td{padding:6px 6px;font-size:12.5px}.hideS{display:none}}
