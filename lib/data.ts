@@ -1,10 +1,10 @@
-// data.ts — snapshot loading, typing and date helpers for Signal v2.
+// data.ts — Signal v3: snapshot loading, typing and date helpers.
 //
-// The sealed snapshot (kit input/README.md) carries exactly ten fields per protocol:
-//   slug, name, category, chains, tvl_usd, change_7d, mcap_usd, listed_at, gecko_id, symbol.
-// Wording discipline (from the bounty rules): a protocol whose gecko_id and symbol are both
-// null "records no token" in DefiLlama's record. That is a statement about the record, never
-// proof that no token exists, and every string this entry prints keeps that wording.
+// The sealed snapshot carries exactly ten fields per protocol: slug, name, category,
+// chains, tvl_usd, change_7d, mcap_usd, listed_at, gecko_id, symbol.
+// Wording discipline: a protocol whose gecko_id and symbol are both null "records no
+// token" in DefiLlama's record. That is a statement about the record, never proof that
+// no token exists, and every string this entry prints keeps that wording.
 
 export interface SnapshotProtocol {
   slug: string;
@@ -41,11 +41,7 @@ function dayStartMs(isoDay: string): number {
   return Date.parse(`${isoDay}T00:00:00Z`);
 }
 
-/**
- * Whole days a protocol has been tracked by the snapshot's as_of date.
- * Returns null when listed_at is missing or either date is unparseable, so the caller can
- * flag the row instead of silently inventing an age.
- */
+/** Whole days tracked by the snapshot's as_of date; null when listed_at is missing. */
 export function ageDays(asOf: string, listedAt: string | null): number | null {
   if (listedAt === null || !DATE_SHAPE.test(listedAt) || !DATE_SHAPE.test(asOf)) return null;
   const from = dayStartMs(listedAt);
@@ -60,12 +56,12 @@ export function ageMonths(days: number | null): number | null {
   return Math.round((days / 30.4375) * 10) / 10;
 }
 
-/** True when the snapshot records no token for this protocol (gecko_id and symbol both null). */
+/** True when the snapshot records no token (gecko_id and symbol both null). */
 export function recordsNoToken(p: SnapshotProtocol): boolean {
   return p.gecko_id === null && p.symbol === null;
 }
 
-/** True when the snapshot records a token that already trades for this protocol. */
+/** True when the snapshot records a token that already trades. */
 export function recordsToken(p: SnapshotProtocol): boolean {
   return p.gecko_id !== null || p.symbol !== null;
 }
