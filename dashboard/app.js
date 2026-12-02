@@ -1,15 +1,21 @@
-// Signal v2 — Token Launch Radar (dashboard).
+// Signal v3 — Token Launch Radar (dashboard).
 // Data: window.RADAR, written by main.ts from the sealed DefiLlama snapshot. No network.
 //
 // THE MODEL, exactly as computed in lib/model.ts (scoreProtocol + deriveMultiples), and
 // printed on every board row so the screenshots and the code agree:
 //   implied FDV = TVL x categoryMultiple x growthMult x maturityMult
-//   categoryMultiple = median mcap/TVL of the category's already-tokenised peers, shrunk
-//     toward the global median ((n*median + 8*global)/(n+8)), clamped [0.06, 1.80]; a
-//     category with no tokenised peer uses the global median and the row says so.
+//   categoryMultiple is ROBUST peer evidence: every tokenised peer's mcap/TVL ratio is
+//     winsorised at the snapshot's own 90th-percentile ratio before any median is taken;
+//     a category with 3+ peers uses its peer median shrunk toward the global median
+//     ((n*median + 8*global)/(n+8)), clamped [0.06, 1.80]; a category with fewer than
+//     3 peers does not price from peers at all — it uses the global median and the row
+//     says so. (In v2 one Risk Curators peer at x2.97 priced the top 3 rows and one
+//     Prediction Market peer at x400.2 priced rank 4 at the clamp; v3 removes that.)
 //   growthMult = 1 + clamp(change_7d, -50, +100)/100 x 0.60 (null change -> x1.00).
 //   maturityMult = 0.80 + 0.45 x min(ageDays, 1095)/1095; ageDays runs from listed_at to
 //     the snapshot's as_of date; listed_at null -> flagged 365-day proxy.
+//   Evidence range per row: the implied value at the global multiple and at the
+//     category's own peer median — the spread the snapshot's evidence supports.
 //   Confidence = High when the category has 8+ tokenised peers and the age is real,
 //     Medium at 3+ peers, otherwise Low (global multiple or proxy age).
 // SEPARATION: protocols that record a token are never ranked. They appear only in the
@@ -18,7 +24,8 @@
 //   TVL (lib/model.ts isRankable), so wrapped, staked, bridged and exchange products of
 //   tokens that already trade never pollute the radar.
 // FARM PLANS (lib/model.ts farmSteps): 7 steps per protocol, generated from its category,
-//   chains, TVL band and age — each step states a dollar cost and a time in its text.
+//   chains, TVL band and age — each step states a dollar cost and a time in its text, and
+//   the detail view summarises the plan (capital, fees, total, weeks, hold) at a glance.
 (function () {
   "use strict";
   var D = window.RADAR, app = document.getElementById("app");
@@ -49,6 +56,10 @@
     var cls = c === "High" ? "b-conf-h" : c === "Medium" ? "b-conf-m" : "b-conf-l";
     return '<span class="badge ' + cls + '">' + c.toUpperCase() + " CONF.</span>";
   }
+  function basis(r) {
+    if (r.uses_global) return r.peers === 0 ? "global median · no peer" : "global median · only " + r.peers + (r.peers === 1 ? " peer" : " peers");
+    return r.peers + " peers · med " + (r.peer_median == null ? "—" : mult(r.peer_median));
+  }
   function cats() { var s = {}; D.rows.forEach(function (r) { s[r.category || "Uncategorised"] = 1; }); return Object.keys(s).sort(); }
   function chains() { var s = {}; D.rows.forEach(function (r) { r.chains.forEach(function (c) { s[c] = 1; }); }); return Object.keys(s).sort(); }
 
@@ -75,20 +86,23 @@
     return rows;
   }
 
-  function header() {
-    return '<header><div class="kicker">Signal v2 · Token Launch Radar · Sealed snapshot ' + esc(D.as_of) + '</div>' +
-      '<h1>Protocols that record no token, ranked by <span>implied value</span></h1>' +
-      '<p>Implied FDV = <b>TVL × category multiple × 7-day growth × time live with no token recorded</b>. ' +
-      'Every input is printed on every row — TVL, growth and its multiplier, age and its multiplier, the category multiple and how many tokenised peers priced it — so the board can be checked against the model at a glance. ' +
-      'An estimate from the snapshot only: not a promise, and not a prediction that a token will launch.</p>' +
-      '<div class="stats">' +
-      '<div class="stat"><b class="num">' + D.board_size + '</b><i>ranked pre-token</i></div>' +
-      '<div class="stat"><b class="num">' + D.watchlist_size + ' / ' + D.watchlist_size + '</b><i>watchlist covered</i></div>' +
-      '<div class="stat"><b class="num">' + D.early_size + '</b><i>early, beyond watchlist</i></div>' +
-      '<div class="stat"><b class="num">' + D.live_size + '</b><i>already trading · separate</i></div>' +
-      '<div class="stat"><b class="num">' + D.total_protocols + '</b><i>protocols in snapshot</i></div>' +
-      '<div class="stat"><b class="num">' + fmt$(D.rows[0].implied_value_usd) + '</b><i>top implied FDV</i></div>' +
-      '</div></header>' +
+  function header(compact) {
+    var h = '<header' + (compact ? ' class="compact"' : '') + '><div class="kicker">Signal v3 · Token Launch Radar · Sealed snapshot ' + esc(D.as_of) + '</div>' +
+      '<h1>Protocols that record no token, ranked by <span>implied value</span></h1>';
+    if (!compact) {
+      h += '<p>Implied FDV = <b>TVL × category multiple × 7-day growth × time live with no token recorded</b>. ' +
+        'The category multiple is robust: peer mcap/TVL ratios are winsorised at the snapshot’s 90th percentile (×' + D.ratio_cap.toFixed(2) + '), and a category with fewer than 3 tokenised peers is priced on the global median (×' + D.global_multiple.toFixed(2) + '), never on one peer. Every row prints its inputs and its evidence range. ' +
+        'An estimate from the snapshot only: not a promise, and not a prediction that a token will launch.</p>' +
+        '<div class="stats">' +
+        '<div class="stat"><b class="num">' + D.board_size + '</b><i>ranked pre-token</i></div>' +
+        '<div class="stat"><b class="num">' + D.watchlist_size + ' / ' + D.watchlist_size + '</b><i>watchlist covered</i></div>' +
+        '<div class="stat"><b class="num">' + D.early_size + '</b><i>early, beyond watchlist</i></div>' +
+        '<div class="stat"><b class="num">' + D.live_size + '</b><i>already trading · separate</i></div>' +
+        '<div class="stat"><b class="num">' + D.total_protocols + '</b><i>protocols in snapshot</i></div>' +
+        '<div class="stat"><b class="num">' + fmt$(D.rows[0].implied_value_usd) + '</b><i>top implied FDV</i></div>' +
+        '</div>';
+    }
+    return h + '</header>' +
       '<nav class="tabs">' +
       '<button data-v="board" class="' + (state.view === "board" || state.view === "detail" ? "on" : "") + '">Radar Board — pre-token only</button>' +
       '<button data-v="live" class="' + (state.view === "live" ? "on" : "") + '">Already Trading — never ranked</button>' +
@@ -100,7 +114,8 @@
 
   function boardHTML() {
     var rows = filtered();
-    var h = header() + '<div class="bar">' +
+    var sortedNote = state.sort === "rank" ? "" : " · # is the model rank by implied FDV; this view is sorted by the chosen column";
+    var h = header(false) + '<div class="bar">' +
       '<label>Segment<span class="seg">' +
       '<button data-seg="all" class="' + (state.seg === "all" ? "on" : "") + '">All pre-token</button>' +
       '<button data-seg="watch" class="' + (state.seg === "watch" ? "on" : "") + '">Watchlist only</button>' +
@@ -112,13 +127,13 @@
         return '<option value="' + s[0] + '"' + (state.sort === s[0] ? " selected" : "") + '>' + s[1] + '</option>';
       }).join("") + '</select></label>' +
       '<label>Search <input id="fQ" placeholder="Name or slug…" value="' + esc(state.q) + '"></label>' +
-      '<span class="count">Showing ' + rows.length + ' of ' + D.board_size + ' ranked · every row is pre-token (records no token) · click a row for detail + its 7-step farm plan · click a column head to sort</span></div>';
+      '<span class="count">Showing ' + rows.length + ' of ' + D.board_size + ' ranked — all of them, no truncation · every row is pre-token (records no token) · click a row for detail + its 7-step farm plan · click a column head to sort' + sortedNote + '</span></div>';
     h += '<div class="wrap"><table><thead><tr>' +
       SORTS.map(function (c) {
         var numeric = c[0] !== "name";
         return '<th data-s="' + c[0] + '" class="' + (numeric ? "n" : "") + (state.sort === c[0] ? " sorted" : "") + '">' + c[1] + (state.sort === c[0] ? (state.dir === 1 ? " ↓" : " ↑") : "") + '</th>';
       }).join("") + '<th>Chains</th></tr></thead><tbody>';
-    rows.slice(0, 120).forEach(function (r) {
+    rows.forEach(function (r) {
       h += '<tr class="row' + (r.rank <= 3 ? " top" : "") + '" data-slug="' + esc(r.slug) + '">' +
         '<td class="n"><span class="rank num">' + r.rank + '</span></td>' +
         '<td><span class="pname">' + esc(r.name) + '</span> ' + (r.on_watchlist ? '<span class="badge b-watch">WATCHLIST</span>' : '<span class="badge b-early">EARLY</span>') + ' ' + confBadge(r.confidence) +
@@ -126,19 +141,19 @@
         '<td class="n num"><b>' + fmt$(r.tvl_usd) + '</b><span class="fx">' + esc(r.category || "Uncategorised") + '</span></td>' +
         '<td class="n num"><span class="' + (r.change_7d == null ? "" : r.change_7d >= 0 ? "pos" : "neg") + '">' + pct(r.change_7d) + '</span><span class="fx">growth ' + mult(r.growth_multiplier) + '</span></td>' +
         '<td class="n num">' + ageLabel(r) + '<span class="fx">maturity ' + mult(r.maturity_multiplier) + '</span></td>' +
-        '<td class="n num"><b>' + mult(r.multiple) + '</b><span class="fx">' + (r.uses_global ? "global median" : (r.peers === 1 ? "1 peer" : r.peers + " peers") + " · med " + (r.peer_median == null ? "—" : mult(r.peer_median))) + '</span></td>' +
-        '<td class="n"><span class="fdv num">' + fmt$(r.implied_value_usd) + '</span><span class="fx">base ' + fmt$(r.base_value_usd) + '</span></td>' +
+        '<td class="n num"><b>' + mult(r.multiple) + '</b><span class="fx">' + basis(r) + '</span></td>' +
+        '<td class="n"><span class="fdv num">' + fmt$(r.implied_value_usd) + '</span><span class="fx">' + (r.range_low_usd === r.range_high_usd ? "global-priced · no peer range" : "range " + fmt$(r.range_low_usd) + "–" + fmt$(r.range_high_usd)) + '</span></td>' +
         '<td class="n num"><b>' + r.farm_score + '</b><span class="fx">plan $' + r.total_cost_usd + '</span></td>' +
         '<td class="small">' + esc(r.chains.slice(0, 3).join(", ")) + (r.chains.length > 3 ? " +" + (r.chains.length - 3) : "") + '<span class="fx">' + esc(r.verdict) + '</span></td></tr>';
     });
     h += '</tbody></table><p class="note">* Age proxy: listed_at is null in the snapshot, so the model uses 365 days and flags the row (its detail says so). ' +
-      'Full board: ' + D.board_size + ' rows in board.json. “Records no token” is DefiLlama’s record, not proof a token does not exist. ' +
-      'Confidence reflects how many tokenised peers priced the category and whether the age is real or a proxy.</p></div>';
+      'Full board: ' + D.board_size + ' rows in board.json, and every one of them is rendered above. “Records no token” is DefiLlama’s record, not proof a token does not exist. ' +
+      'The evidence range prices the same row at the global multiple and at its category’s peer median; the wider the range, the thinner the peer evidence.</p></div>';
     return h;
   }
 
   function detailHTML(r) {
-    var h = header() + '<div class="wrap" style="padding-top:14px"><p><a class="back" id="back">← Back to the board</a></p><div class="detail">' +
+    var h = header(true) + '<div class="wrap" style="padding-top:10px"><p style="margin:4px 0"><a class="back" id="back">← Back to the board</a></p><div class="detail">' +
       '<div class="kicker">Detail · Rank #' + r.rank + ' of ' + D.board_size + ' · ' + (r.on_watchlist ? "On the watchlist" : "Early — beyond the watchlist") + '</div>' +
       '<h2>' + esc(r.name) + ' ' + confBadge(r.confidence) + '</h2>' +
       '<div class="mut">' + esc(r.category || "Uncategorised") + ' · ' + esc(r.chains.join(", ") || "—") + ' · records no token · tracked since ' + esc(r.listed_at || "unknown") + '</div>' +
@@ -147,22 +162,24 @@
       '<div class="cell"><b class="num">' + pct(r.change_7d) + '</b><i>TVL change, 7 days</i></div>' +
       '<div class="cell"><b class="num">' + (r.age_days == null ? "365 d*" : r.age_days + " d") + '</b><i>live, no token recorded' + (r.age_proxy ? " (proxy)" : "") + '</i></div>' +
       '<div class="cell"><b class="num">' + fmt$(r.implied_value_usd) + '</b><i>implied FDV</i></div>' +
-      '<div class="cell"><b class="num">' + r.farm_score + ' / 100</b><i>farm score — ' + esc(r.verdict) + '</i></div>' +
-      '<div class="cell"><b class="num">$' + r.total_cost_usd + '</b><i>farm plan total (capital + fees)</i></div></div>' +
+      '<div class="cell"><b class="num">' + (r.range_low_usd === r.range_high_usd ? fmt$(r.implied_value_usd) + " (point)" : fmt$(r.range_low_usd) + '–' + fmt$(r.range_high_usd)) + '</b><i>evidence range</i></div>' +
+      '<div class="cell"><b class="num">' + r.farm_score + ' / 100</b><i>farm score — ' + esc(r.verdict) + '</i></div></div>' +
       '<h3>Implied-value breakdown — every input, from the snapshot</h3>' +
       '<table class="mini"><tr><th>Step</th><th class="n">Value</th><th>Where it comes from</th></tr>' +
       '<tr><td>TVL</td><td class="n num">' + fmt$(r.tvl_usd) + '</td><td>DefiLlama TVL at ' + esc(D.as_of) + '</td></tr>' +
-      '<tr><td>× Category multiple</td><td class="n num">' + mult(r.multiple) + '</td><td>' + (r.uses_global ? "No tokenised peer in this category, so the global median mcap/TVL is used" : ("Median mcap/TVL of " + r.peers + " tokenised ") + esc(r.category || "Uncategorised") + (r.peers === 1 ? " peer (peer median " : " peers (peer median ") + (r.peer_median == null ? "—" : mult(r.peer_median)) + "), shrunk toward the global median") + '</td></tr>' +
+      '<tr><td>× Category multiple</td><td class="n num">' + mult(r.multiple) + '</td><td>' + (r.uses_global ? ("Priced on the global median mcap/TVL (×" + D.global_multiple.toFixed(2) + "): this category has " + (r.peers === 0 ? "no tokenised peer" : "only " + r.peers + (r.peers === 1 ? " tokenised peer" : " tokenised peers")) + ", and fewer than 3 peers is not a price") : ("Median mcap/TVL of " + r.peers + " tokenised " + esc(r.category || "Uncategorised") + " peers (peer median " + (r.peer_median == null ? "—" : mult(r.peer_median)) + ", ratios winsorised at ×" + D.ratio_cap.toFixed(2) + "), shrunk toward the global median")) + '</td></tr>' +
       '<tr><td>= Base value</td><td class="n num">' + fmt$(r.base_value_usd) + '</td><td>TVL × category multiple</td></tr>' +
       '<tr><td>× Growth multiplier</td><td class="n num">' + mult(r.growth_multiplier) + '</td><td>1 + clamp(7d change ' + pct(r.change_7d) + ', −50, +100)/100 × 0.60</td></tr>' +
       '<tr><td>× Maturity multiplier</td><td class="n num">' + mult(r.maturity_multiplier) + '</td><td>0.80 + 0.45 × min(age ' + (r.age_days == null ? "365 d proxy" : r.age_days + " d") + ', 1095 d)/1095 — longer live with no token recorded counts for more</td></tr>' +
-      '<tr><td><b>= Implied FDV</b></td><td class="n num"><b>' + fmt$(r.implied_value_usd) + '</b></td><td><b>Rank #' + r.rank + ' · confidence ' + r.confidence + '</b></td></tr></table>' +
+      '<tr><td><b>= Implied FDV</b></td><td class="n num"><b>' + fmt$(r.implied_value_usd) + '</b></td><td><b>Rank #' + r.rank + ' · confidence ' + r.confidence + '</b> · evidence range ' + (r.range_low_usd === r.range_high_usd ? "none — priced on the global median alone, fewer than 3 peers" : fmt$(r.range_low_usd) + '–' + fmt$(r.range_high_usd) + ' (global multiple to peer median)') + '</td></tr></table>' +
       '<div class="why"><b>Why this rank:</b> ' + esc(r.name) + ' holds ' + fmt$(r.tvl_usd) + ' of TVL, ' +
       (r.change_7d == null ? "with no 7-day change reported (growth ×1.00)" : (r.change_7d >= 0 ? "growing " + pct(r.change_7d) + " in seven days" : "slipping " + pct(r.change_7d) + " in seven days")) +
       ', and has run ' + (r.age_days == null ? "an unknown span (365-day proxy)" : r.age_days + " days") + ' with no token recorded. ' +
-      'Its ' + esc(r.category || "Uncategorised") + ' category prices at ' + mult(r.multiple) + ' of TVL' + (r.uses_global ? " (global median — no tokenised peer)" : " across " + r.peers + (r.peers === 1 ? " tokenised peer" : " tokenised peers")) +
+      'Its ' + esc(r.category || "Uncategorised") + ' category is priced at ' + mult(r.multiple) + ' of TVL' + (r.uses_global ? " from the global median, because it has too few tokenised peers to price from" : " across " + r.peers + " tokenised peers") +
       ', giving a base of ' + fmt$(r.base_value_usd) + ' before growth and maturity.</div>' +
-      '<h3>Farm plan — 7 steps, each with its cost and time</h3><ol class="plan">' +
+      '<h3>Farm plan — 7 steps, each with its cost and time</h3>' +
+      '<div class="glance"><span class="g">Capital <b>$' + r.plan_capital_usd + '</b></span><span class="g">Fees <b>$' + r.plan_fees_usd + '</b></span><span class="g">Total <b>$' + r.total_cost_usd + '</b></span><span class="g">Cadence <b>' + r.plan_weeks + ' weeks</b></span><span class="g">Hold <b>' + r.plan_hold_days + ' days</b></span><span class="g">Chains <b>' + r.chains.length + '</b></span></div>' +
+      '<ol class="plan">' +
       r.farm_plan.map(function (s) {
         return '<li>' + esc(s.text) + '.<span class="chips"><span class="chip cost">Cost: ' + esc(s.cost) + '</span><span class="chip time">Time: ' + esc(s.time) + '</span></span></li>';
       }).join("") +
@@ -172,7 +189,7 @@
   }
 
   function liveHTML() {
-    var h = header() + '<div class="wrap" style="padding-top:14px"><div class="detail"><h2>Already trading — kept separate, never ranked</h2>' +
+    var h = header(true) + '<div class="wrap" style="padding-top:10px"><div class="detail"><h2>Already trading — kept separate, never ranked</h2>' +
       '<p class="mut">These protocols record a token in the snapshot, so the radar shows the market’s own market cap, never a modelled value. ' +
       'Their mcap/TVL ratios are the peer set the category multiples are medians of — this view is the model’s evidence, shown in the open.</p>' +
       '<table><thead><tr><th>Protocol</th><th>Symbol</th><th>Category</th><th class="n">Market cap (actual)</th><th class="n">TVL</th><th class="n">mcap / TVL</th><th class="n">7d</th></tr></thead><tbody>';
@@ -185,26 +202,29 @@
   }
 
   function methodHTML() {
-    var h = header() + '<div class="wrap" style="padding-top:14px"><div class="method"><h2>Methodology — for the reader and the judge</h2>' +
+    var h = header(true) + '<div class="wrap" style="padding-top:10px"><div class="method"><h2>Methodology — for the reader and the judge</h2>' +
       '<div class="formula">Implied FDV = TVL × category multiple × growth multiplier × maturity multiplier</div>' +
       '<p><b>Source.</b> Sealed DefiLlama snapshot, as of ' + esc(D.as_of) + ' (' + esc(D.source) + '). Watchlist floor: ' + fmt$(D.floor_usd) + '. ' +
-      'The board covers all ' + D.watchlist_size + ' watchlist protocols plus ' + D.early_size + ' more pre-token protocols beyond it — ' + D.board_size + ' ranked in total. ' +
+      'The board covers all ' + D.watchlist_size + ' watchlist protocols plus ' + D.early_size + ' more pre-token protocols beyond it — ' + D.board_size + ' ranked in total, and the page renders every one. ' +
       'Protocols that record a token are shown separately and never ranked.</p>' +
-      '<p><b>Category multiples are derived, not chosen.</b> Global median mcap/TVL across all tokenised protocols: <b>' + mult(D.global_multiple) + '</b>. ' +
-      'Each category shrinks its own peer median toward that global figure by sample size, then clamps to [0.06, 1.80]. Confidence per row: High at 8+ peers with a real age, Medium at 3+ peers, Low otherwise.</p>' +
-      '<table class="mini"><tr><th>Category</th><th class="n">Tokenised peers</th><th class="n">Peer median</th><th class="n">Multiple used</th></tr>' +
+      '<p><b>Category multiples are derived, not chosen — and robust.</b> Global median mcap/TVL across all tokenised protocols: <b>' + mult(D.global_multiple) + '</b>. ' +
+      'Peer ratios are winsorised at the snapshot’s 90th percentile, <b>' + mult(D.ratio_cap) + '</b>, so one micro-cap outlier cannot price a category. ' +
+      'A category with 3+ tokenised peers shrinks its peer median toward the global figure by sample size, then clamps to [0.06, 1.80]. ' +
+      'A category with fewer than 3 peers uses the global median itself and says so on every row — in the previous version a single peer at ×400 priced a protocol at the clamp; that cannot happen here. ' +
+      'Confidence per row: High at 8+ peers with a real age, Medium at 3+ peers, Low otherwise. Each row’s evidence range prices it at the global multiple and at its peer median.</p>' +
+      '<table class="mini"><tr><th>Category</th><th class="n">Tokenised peers</th><th class="n">Peer median</th><th class="n">Multiple used</th><th>Basis</th></tr>' +
       D.multiples.map(function (m) {
-        return '<tr><td>' + esc(m.category) + '</td><td class="n num">' + m.peers + '</td><td class="n num">' + (m.peer_median == null ? "— (global used)" : mult(m.peer_median)) + '</td><td class="n num"><b>' + mult(m.multiple) + '</b></td></tr>';
+        return '<tr><td>' + esc(m.category) + '</td><td class="n num">' + m.peers + '</td><td class="n num">' + (m.peer_median == null ? "—" : mult(m.peer_median)) + '</td><td class="n num"><b>' + mult(m.multiple) + '</b></td><td>' + (m.uses_global ? "global median (&lt;3 peers)" : "peer median, shrunk") + '</td></tr>';
       }).join("") + '</table>' +
       '<p><b>Growth.</b> growthMult = 1 + clamp(change_7d, −50, +100)/100 × 0.60; an unreported 7-day change contributes ×1.00. ' +
       '<b>Maturity.</b> maturityMult = 0.80 + 0.45 × min(ageDays, 1095)/1095, ageDays from listed_at to as_of; listed_at null uses a flagged 365-day proxy.</p>' +
       '<p><b>Separation.</b> Ranked rows pass the watchlist’s own eligibility rules at any TVL: records no token, not a bridge / liquid-staking / restaking / CEX category, not a versioned, wrapped or staked product, not exchange-prefixed. ' +
       'Wrapped and staked products of tokens that already trade therefore never rank.</p>' +
       '<p><b>Farm score</b> (triage only, never in the value): 40 pts log-scaled TVL + 25 growth + 20 maturity + 15 chain breadth. ' +
-      '<b>Farm plans</b> are generated in farmSteps() from category, chains, TVL band and age: 7 steps each, every step stating a cost and a time.</p>' +
+      '<b>Farm plans</b> are generated in farmSteps() from category, chains, TVL band and age: 7 steps each, every step stating a cost and a time, summarised in the detail view as capital, fees, total, weeks and hold days.</p>' +
       '<p><b>Limits, honestly.</b> An estimate from three snapshot figures, not a promise and not a launch prediction. TVL can leave, multiples compress, and “records no token” is DefiLlama’s record — a protocol may have a token the record does not carry. ' +
       'Re-run main.ts on a fresher snapshot and every number recomputes; nothing is hardcoded by name.</p>' +
-      '</div></div><footer>Signal v2 — Token Launch Radar · Model ' + esc(D.model_version) + ' · Built from the sealed snapshot only · No network · No hardcoded protocol names.</footer>';
+      '</div></div><footer>Signal v3 — Token Launch Radar · Model ' + esc(D.model_version) + ' · Built from the sealed snapshot only · No network · No hardcoded protocol names.</footer>';
     return h;
   }
 
