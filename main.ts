@@ -1,4 +1,4 @@
-// Signal v2 — Token Launch Radar: main.ts (Node 22, standard library only).
+// Signal v3 — Token Launch Radar: main.ts (Node 22, standard library only).
 //
 // Pipeline, in order:
 //   1. Read the sealed snapshot (/input/snapshot.json, or --input <path|dir>).
@@ -41,7 +41,7 @@ function arg(name: string, fallback: string): string {
 }
 
 function fail(message: string): never {
-  process.stderr.write(`signal v2: ${message}\n`);
+  process.stderr.write(`signal v3: ${message}\n`);
   process.exit(1);
 }
 
@@ -91,10 +91,11 @@ writeFileSync(
 
 const top = board[0]!;
 const highConf = board.filter((r) => r.confidence === 'High').length;
+const globalPriced = board.filter((r) => r.model.uses_global).length;
 process.stdout.write(
-  `signal v2: model ${radar.model_version}, global multiple x${radar.global_multiple}, ${highConf} high-confidence rows\n` +
-  `signal v2: ${snapshot.protocols.length} protocols in snapshot, ${snapshot.watchlist.length} on the watchlist\n` +
-    `signal v2: board ${board.length} rows (${radar.early_size} beyond the watchlist, ${radar.live_size} already-trading shown separately)\n` +
-    `signal v2: rank 1 is ${top.name} at $${top.implied_value_usd} implied (TVL $${top.tvl_usd} x ${top.model.category_multiple} category, x${top.model.growth_multiplier} growth, x${top.model.maturity_multiplier} maturity)\n` +
-    `signal v2: wrote board.json, data.js, dashboard/, screenshots/ (${shots.length}) and dossier.json to ${outDir}\n`,
+  `signal v3: model ${radar.model_version}, global multiple x${radar.global_multiple}, peer-ratio cap x${radar.ratio_cap}, ${highConf} high-confidence rows, ${globalPriced} rows priced on the global median (fewer than 3 peers)\n` +
+  `signal v3: ${snapshot.protocols.length} protocols in snapshot, ${snapshot.watchlist.length} on the watchlist\n` +
+    `signal v3: board ${board.length} rows (${radar.early_size} beyond the watchlist, ${radar.live_size} already-trading shown separately)\n` +
+    `signal v3: rank 1 is ${top.name} at $${top.implied_value_usd} implied, evidence range $${top.range_low_usd}-$${top.range_high_usd} (TVL $${top.tvl_usd} x ${top.model.category_multiple} category, x${top.model.growth_multiplier} growth, x${top.model.maturity_multiplier} maturity)\n` +
+    `signal v3: wrote board.json, data.js, dashboard/, screenshots/ (${shots.length}) and dossier.json to ${outDir}\n`,
 );
